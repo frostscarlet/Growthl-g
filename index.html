@@ -713,5 +713,230 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostnam
   window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 }
 </script>
+<!-- ================= GROWTH LOG STATS ================= -->
+<style>
+  .gl-card {
+    background: #0e1322;
+    border: 1px solid #1c2436;
+    border-radius: 16px;
+    padding: 18px 16px;
+    margin: 16px auto;
+    max-width: 540px;
+    color: #e5e7eb;
+    font-family: system-ui, -apple-system, sans-serif;
+    box-sizing: border-box;
+  }
+  .gl-heading {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: #9ca3af;
+    margin: 0 0 10px 0;
+  }
+  .gl-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 11px 0;
+    border-bottom: 1px solid #1c2436;
+    font-size: 14px;
+  }
+  .gl-row:last-of-type { border-bottom: none; }
+  .gl-left { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .gl-val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; font-size: 15px; }
+  .gl-val small { font-weight: 500; font-size: 12px; color: #9ca3af; }
+
+  .gl-heat-box {
+    background: #131a2b;
+    border: 1px solid #1c2436;
+    border-radius: 14px;
+    padding: 14px;
+    margin-top: 14px;
+  }
+  .gl-heat-title { font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+  .gl-grid {
+    display: grid;
+    grid-template-rows: repeat(7, 1fr);
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 3px;
+  }
+  .gl-cell {
+    aspect-ratio: 1;
+    border-radius: 3px;
+    background: #1c2436;
+  }
+  .gl-l1 { background: #1e6b52; }
+  .gl-l2 { background: #2e8b62; }
+  .gl-l3 { background: #41c98a; }
+  .gl-l4 { background: #7cf0b0; }
+
+  .gl-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 10px;
+    font-size: 11px;
+    color: #9ca3af;
+  }
+  .gl-legend { display: flex; align-items: center; gap: 4px; }
+  .gl-dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .gl-d0 { background: #1c2436; }
+  .gl-d1 { background: #1e6b52; }
+  .gl-d2 { background: #2e8b62; }
+  .gl-d3 { background: #41c98a; }
+  .gl-d4 { background: #7cf0b0; }
+</style>
+
+<script>
+(function () {
+  const XP_KEYS = ['xp', 'points', 'score', 'amount'];
+  const DATE_KEYS = ['date', 'day', 'timestamp', 'createdat', 'time'];
+
+  function ymd(d) {
+    return d.getFullYear() + '-' +
+      String(d.getMonth() + 1).padStart(2, '0') + '-' +
+      String(d.getDate()).padStart(2, '0');
+  }
+
+  function collectEntries() {
+    const found = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        const raw = localStorage.getItem(key);
+        if (!raw || (!raw.startsWith('[') && !raw.startsWith('{'))) continue;
+        let parsed;
+        try { parsed = JSON.parse(raw); } catch { continue; }
+
+        let arr = [];
+        if (Array.isArray(parsed)) arr = parsed;
+        else if (parsed && typeof parsed === 'object') {
+          const maybe = Object.values(parsed).find(v => Array.isArray(v));
+          if (maybe) arr = maybe;
+        }
+
+        for (const item of arr) {
+          if (!item || typeof item !== 'object') continue;
+          let dateVal = null;
+          for (const k of Object.keys(item)) {
+            if (DATE_KEYS.some(dk => k.toLowerCase().includes(dk)) && item[k]) {
+              dateVal = item[k]; break;
+            }
+          }
+          if (!dateVal) continue;
+          const dt = new Date(dateVal);
+          if (isNaN(dt.getTime())) continue;
+
+          let xp = 0;
+          for (const k of Object.keys(item)) {
+            if (XP_KEYS.some(xk => k.toLowerCase().includes(xk))) {
+              const n = Number(item[k]);
+              if (!isNaN(n)) { xp = n; break; }
+            }
+          }
+          found.push({ date: ymd(dt), xp, dt });
+        }
+      }
+    } catch {}
+    return found;
+  }
+
+  function render() {
+    const old = document.getElementById('growth-log-stats');
+    if (old) old.remove();
+
+    const entries = collectEntries();
+    const totalXP = entries.reduce((s, e) => s + (e.xp || 0), 0);
+    const daySet = new Set(entries.map(e => e.date));
+
+    // Streak
+    let streak = 0;
+    const cursor = new Date();
+    if (!daySet.has(ymd(cursor))) cursor.setDate(cursor.getDate() - 1);
+    while (daySet.has(ymd(cursor))) {
+      streak++;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+
+    // Last active
+    let lastActive = '—';
+    if (entries.length) {
+      entries.sort((a, b) => b.dt - a.dt);
+      const h = Math.round((Date.now() - entries[0].dt.getTime()) / 3600000);
+      lastActive = h < 1 ? 'Just now' : h < 24 ? h + ' h ago' : Math.floor(h / 24) + ' d ago';
+    }
+
+    // Heatmap: 16 weeks x 7 days = 112 days
+    const cells = [];
+    const today = new Date();
+    for (let i = 111; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(d.getDate() - i);
+      const key = ymd(d);
+      const count = entries.filter(e => e.date === key).length;
+      const lvl = count === 0 ? 0 : Math.min(4, count);
+      cells.push(`<div class="gl-cell${lvl ? ' gl-l' + lvl : ''}" title="${key}: ${count}"></div>`);
+    }
+
+    const card = document.createElement('div');
+    card.id = 'growth-log-stats';
+    card.className = 'gl-card';
+    card.innerHTML = `
+      <div class="gl-heading">STATS</div>
+
+      <div class="gl-row">
+        <span class="gl-left">⚡ Total XP</span>
+        <span class="gl-val">${totalXP}</span>
+      </div>
+
+      <div class="gl-row">
+        <span class="gl-left">📈 League</span>
+        <span class="gl-val">S1</span>
+      </div>
+
+      <div class="gl-row">
+        <span class="gl-left">🏆 Contest Rating</span>
+        <span class="gl-val">1000 <small>(max 1000)</small></span>
+      </div>
+
+      <div class="gl-row">
+        <span class="gl-left">🔥 Streak</span>
+        <span class="gl-val">${streak} <small>(max 7)</small></span>
+      </div>
+
+      <div class="gl-row">
+        <span class="gl-left">🕒 Last Active</span>
+        <span class="gl-val">${lastActive}</span>
+      </div>
+
+      <div class="gl-heat-box">
+        <div class="gl-heat-title">${entries.length} entries logged</div>
+        <div class="gl-grid">${cells.join('')}</div>
+        <div class="gl-footer">
+          <span>Tap a day for details</span>
+          <span class="gl-legend">
+            Less
+            <span class="gl-dot gl-d0"></span>
+            <span class="gl-dot gl-d1"></span>
+            <span class="gl-dot gl-d2"></span>
+            <span class="gl-dot gl-d3"></span>
+            <span class="gl-dot gl-d4"></span>
+            More
+          </span>
+        </div>
+      </div>
+    `;
+
+    const target = document.querySelector('main') || document.body;
+    target.appendChild(card);
+  }
+
+  window.addEventListener('DOMContentLoaded', () => setTimeout(render, 400));
+  window.addEventListener('storage', render);
+  window.refreshGrowthLogStats = render;
+})();
+</script>
 </body>
 </html>
