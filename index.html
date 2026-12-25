@@ -938,5 +938,10 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostnam
   window.refreshGrowthLogStats = render;
 })();
 </script>
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js');
+  }
+</script>
 </body>
 </html>
