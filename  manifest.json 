@@ -1,0 +1,35 @@
+{
+  "name": "Growth Log",
+  "short_name": "Growth Log",
+  "description": "Daily check-in app to track your habits, stats, and personal growth.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "id": "Frostscarlet",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "auto",
+  "lang": "en",
+  "background_color": "#0E1322",
+  "theme_color": "#0E1322",
+  "categories": ["lifestyle", "health"],
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
